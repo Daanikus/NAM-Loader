@@ -24,6 +24,8 @@ The pedal runs the capture's own network, every layer and every weight, unchange
 (16-bit weights, a 32-bit signal through the network), because the pedal's processors are too slow at floating
 point to run it in real time. The result is about 65 dB from NAM's own floating-point output on guitar.
 
+<p align="center"><img src="docs/screens.webp" alt="The pedal's screen: the capture Crunch playing (slot 1 of 30), and the TONE page with input, gate, bass and mid" width="640"></p>
+
 > [!NOTE]
 > **Before you flash.** Flashing custom firmware can go wrong. Read
 > [Before you flash](https://opengp5.github.io/docs/get-started/safety/) first. Installing NAM Loader over another
@@ -58,6 +60,8 @@ While you browse a list, the capture playing keeps playing; after 5 seconds with
 pedal remembers which capture was playing when you power it off.
 
 ## Captures and IRs
+
+<p align="center"><img src="docs/launchpad-tones.webp" alt="OpenGP5 Launchpad's Tones page: seven captures, each with its IR, and one capture's input level, gate and EQ knobs" width="820"></p>
 
 Use [Launchpad's Tones page](https://opengp5.github.io/docs/launchpad/tones/): drop a `.nam` file and it's converted
 and written into a slot. Cab IRs (`.wav`) go in the same way. With no captures on the pedal, it plays its built-in
