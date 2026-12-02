@@ -1,11 +1,15 @@
 /* NAM A2-Lite capture player, control-processor UI. The bank and the switching are in a2.c (nam.h).
  *
- *   turn PARA     NAM page (the capture playing) <-> CAB page (its IR); in a list: move
- *   push PARA     the list of the page shown: the capture bank (NAM) or the IRs (CAB, with NONE); in a list: load
- *                 the highlighted one (the capture playing keeps playing while you browse); after 5 s still: back
+ *   turn PARA     NAM page (the capture playing) -> CAB page (its IR) -> PRESET page; in a list: move
+ *   push PARA     the list of the page shown: the capture bank (NAM), the IRs (CAB, with NONE) or the 8 presets; in a
+ *                 list: load the highlighted one (the capture playing keeps playing while you browse); after 5 s
+ *                 still: back. In the presets: hold PARA to save the sound into the highlighted one
  *   hold PARA     the TONE page of the capture playing (0.6 s; again to leave, or 10 s untouched):
  *                 turn to pick GATE / BASS / MID / TREBLE, push to adjust it (turn), push again to pick
- *   foot switch   tap: bypass (on release); hold 0.8 s: the tuner (OpenGP5 1.1); a press of either control closes it
+ *   foot switch   tap (on release): the next saved preset; hold 0.5 s: bypass, with the tuner shown (OpenGP5 1.1), the
+ *                 guitar dry or muted (the BYPASS parameter); a press of either control ends it
+ * Presets (1.5) are the platform's (firmware.json "presets": 8): the capture, its IR and its tone (GATE..INPUT, IR and
+ * SLOT in ../params.h). Loading one switches the capture first; its tone and IR follow once the capture plays.
  *   volume knob   output level
  * Each tone keeps its own gate, EQ (../tone.h) and IR, saved with the capture's checksum: a new capture in a slot
  * starts with the gate off, the EQ flat and the IR of the same number if there is one (as before 1.3, when tone NN
@@ -13,8 +17,9 @@
  * so a computer reads and sets them (Launchpad's Gate and EQ card, gp5_link.py set Gate 30).
  *
  * Screen (160 x 80, yellow on near-black, the platform's sans font):
- *   header  NAM or CAB (two dots: the page) / BYPASS / LOADING nn / BANK / CABS; on the right slot nn / 30, IR nn / 12
- *   name    the capture's name (NAM) or the IR's (CAB), large; a name wider than the screen slides to its end and back
+ *   header  NAM, CAB or PRESET (three dots: the page) / LOADING nn / BANK / CABS / PRESETS; on the right slot nn / 30,
+ *           IR nn / 12, Pn (Pn*: changed since loaded)
+ *   name    the capture's name (NAM), the IR's (CAB) or the preset's (PRESET), large; a name wider than the screen slides to its end and back
  *   footer  input meter and the volume; while switching, a progress bar
  * The slot playing is remembered across power-off (the platform's store). */
 #include "gp5_firmware.h"
@@ -66,8 +71,9 @@ static const uint8_t tdef[TN] = { 0, NAM_EQ_FLAT, NAM_EQ_FLAT, NAM_EQ_FLAT, LV_O
 static const uint8_t tid[TN] = { GP5_P_GATE, GP5_P_BASS, GP5_P_MID, GP5_P_TREBLE, GP5_P_OUTPUT, GP5_P_INPUT };
 static const uint8_t trow[TN] = { 5, 0, 1, 2, 3, 4 };   /* the TONE page's rows, in signal order: input .. output */
 static unsigned save_due, editing, edit_row, adjusting, edit_until;
-static unsigned page;                                /* 0 NAM, 1 CAB */
-static unsigned blist;                               /* the list being browsed: 0 captures, 1 IRs (row 0 NONE) */
+static unsigned page;                                /* 0 NAM, 1 CAB, 2 PRESET */
+static unsigned blist;                               /* the list being browsed: 0 captures, 1 IRs (row 0 NONE), 2 presets */
+static unsigned saved_until, save_failed;            /* "SAVED P3" in the header */
 static uint32_t tone_key = 1;                        /* the capture whose settings are applied (1: none yet) */
 
 static unsigned tidx(void) { int c = nam_current(); return c < 0 ? NAM_SLOTS : (unsigned)c; }
@@ -126,6 +132,26 @@ static void tone_change(unsigned k, unsigned value)  /* one setting of the tone 
     tone_params(v);
     save_soon();
 }
+/* Settings from outside (a preset, the computer) wait for the next tick, and for the capture: a preset sets its tone
+ * and IR before or after its capture (the table's order), and they belong to the capture it switches to. */
+static struct { uint8_t on, has, ir_has, v[TN]; int ir; int slot; unsigned since; } pend;
+static void pend_value(unsigned k, unsigned v) { pend.v[k] = (uint8_t)v; pend.has |= (uint8_t)(1u << k); pend.on = 1; pend.since = ticks; }
+static void pend_apply(void)                         /* onto the capture playing */
+{
+    uint8_t v[TN];
+    tone_rec_t *t = tone_own();
+    unsigned k;
+    tone_get(v);
+    for (k = 0; k < TN; k++) if (pend.has & (1u << k)) v[k] = pend.v[k] > tmax[k] ? tmax[k] : pend.v[k];
+    for (k = 0; k < 4; k++) t->v[k] = v[k];
+    t->lv[0] = (int8_t)((int)v[4] - (int)LV_OUT0); t->lv[1] = (int8_t)((int)v[5] - (int)LV_IN0);
+    if (pend.ir_has) t->ir = (uint8_t)(pend.ir < 0 ? 1 : pend.ir + 2);
+    tone_play(v); tone_params(v); tone_key = nam_current_crc();
+    nam_ir_select(ir_want());
+    gp5_param_set(GP5_P_IR, nam_ir_current() + 1);
+    pend.on = pend.has = pend.ir_has = 0; pend.slot = -2;
+    save_soon();
+}
 static void tone_load(void)
 {
     static tone_rec12_t old[13];
@@ -152,7 +178,7 @@ static void choose(int s)
 void fw_init(void)
 {
     int32_t v = -1;
-    ticks = 0; browsing = 0; nam_bypass = 0;
+    ticks = 0; browsing = 0; nam_bypass = 0; pend.on = 0; pend.slot = -2;
     if (gp5_store_load(STORE_ID, &v, sizeof v) != sizeof v) v = -1;
     save_due = editing = adjusting = 0;
     gp5_led(GP5_LED_RGB(32, 10, 0));                 /* yellow; dim red in bypass */
@@ -160,14 +186,36 @@ void fw_init(void)
     nam_start((int)v);
     cursor = nam_current() < 0 ? 0 : nam_current();
 }
-/* The foot switch: a tap acts when it is let go, so that holding it can open the tuner instead */
-#define TUNER_HOLD_TICKS 80u                         /* 0.8 s */
+/* The foot switch: a tap acts when it is let go (the next preset), so that holding it can bypass instead. Bypassed, the
+ * tuner is shown (the platform's, 1.1) and the guitar plays dry or not at all (BYPASS); a press ends it. */
+#define BYPASS_HOLD_TICKS 50u                        /* 0.5 s */
 static uint32_t foot_t0;
-static uint8_t foot_down, foot_tuner;
-void fw_foot_down(void) { foot_down = 1; foot_tuner = 0; foot_t0 = ticks; }
+static uint8_t foot_down, foot_held;
+static unsigned no_presets_until;                    /* a tap with no preset saved: "no presets" in the header */
+static void bypass(void)
+{
+    gp5_tuner_sound(gp5_param(GP5_P_BYPASS) == 0);
+    if (gp5_tuner_show()) return;
+    nam_bypass ^= 1u; gp5_led(nam_bypass ? GP5_LED_BYPASS : GP5_LED_RGB(32, 10, 0));   /* (no tuner: a plain bypass) */
+}
+static void next_preset(void)
+{
+    unsigned n = gp5_preset_count(), i;
+    int c = gp5_preset_current();
+    for (i = 1; i <= n; i++) {
+        unsigned k = (unsigned)(c < 0 ? (int)i - 1 : c + (int)i) % n;
+        if (gp5_preset_used(k)) {
+            editing = adjusting = 0; browsing = 0; page = 2;   /* the PRESET page shows which */
+            if (k != (unsigned)c || gp5_preset_dirty()) gp5_preset_load(k);
+            return;
+        }
+    }
+    page = 2; browsing = editing = adjusting = 0; no_presets_until = ticks + 150u;
+}
+void fw_foot_down(void) { foot_down = 1; foot_held = 0; foot_t0 = ticks; }
 void fw_foot_up(void)
 {
-    if (foot_down && !foot_tuner) { nam_bypass ^= 1u; gp5_led(nam_bypass ? GP5_LED_BYPASS : GP5_LED_RGB(32, 10, 0)); }
+    if (foot_down && !foot_held) next_preset();
     foot_down = 0;
 }
 void fw_storage_changed(void) { tone_load(); }       /* tone settings from a backup; tone files: nam_poll picks them up */
@@ -176,14 +224,14 @@ void fw_param_changed(unsigned id)
 {
     if (id == GP5_P_CAB) nam_cab(gp5_param(GP5_P_CAB) != 0);
     if (id == GP5_P_TAPS) nam_cab_limit((unsigned)gp5_param(GP5_P_TAPS));
-    if (id >= GP5_P_GATE && id <= GP5_P_TREBLE) tone_change(id - GP5_P_GATE, (unsigned)gp5_param(id));
-    if (id == GP5_P_OUTPUT) tone_change(4, (unsigned)gp5_param(id));
-    if (id == GP5_P_INPUT) tone_change(5, (unsigned)gp5_param(id));
-    if (id == GP5_P_IR) ir_choose((int)gp5_param(GP5_P_IR) - 1);
+    if (id >= GP5_P_GATE && id <= GP5_P_TREBLE) pend_value(id - GP5_P_GATE, (unsigned)gp5_param(id));
+    if (id == GP5_P_OUTPUT) pend_value(4, (unsigned)gp5_param(id));
+    if (id == GP5_P_INPUT) pend_value(5, (unsigned)gp5_param(id));
+    if (id == GP5_P_IR) { pend.ir = (int)gp5_param(GP5_P_IR) - 1; pend.ir_has = 1; pend.on = 1; pend.since = ticks; }
     if (id == GP5_P_SLOT) {                          /* switch, as a push in the bank does (an empty slot: no change) */
         int s = (int)gp5_param(GP5_P_SLOT) - 1;
-        if (s < 0 || nam_slot_ok(s)) { choose(s); browsing = 0; }
-        gp5_param_set(GP5_P_SLOT, nam_current() + 1);   /* (until the switch is done: the one playing) */
+        if (s < 0 || nam_slot_ok(s)) { choose(s); browsing = 0; pend.slot = s; pend.on = 1; pend.since = ticks; }
+        else { gp5_param_set(GP5_P_SLOT, nam_current() + 1); pend.on = pend.has = pend.ir_has = 0; }   /* a missing capture: nothing of it */
     }
 }
 /* steps of 0.5 dB -> "-3.5 dB", "+12 dB", "0 dB" */
@@ -226,14 +274,21 @@ int fw_param_text(unsigned id, int32_t v, char *t)  /* "Off", "-55 dB", "+3 dB",
 }
 
 /* PARA: a click (let go before 0.6 s); a hold opens or closes the TONE page (the platform tells them apart) */
-static int list_len(void) { return blist ? (int)NAM_IRS + 1 : (int)NAM_SLOTS; }
+static int list_len(void) { return blist == 2u ? (int)gp5_preset_count() : blist ? (int)NAM_IRS + 1 : (int)NAM_SLOTS; }
 void fw_para_click(void)
 {
     if (editing) { adjusting ^= 1u; edit_until = ticks + EDIT_TICKS; return; }
     if (!browsing) {                                 /* the list of the page shown, at the one playing */
         browsing = 1; blist = page;
-        cursor = blist ? nam_ir_current() + 1 : (nam_current() < 0 ? 0 : nam_current());
+        cursor = blist == 2u ? (gp5_preset_current() < 0 ? 0 : gp5_preset_current())
+               : blist ? nam_ir_current() + 1 : (nam_current() < 0 ? 0 : nam_current());
         browse_until = ticks + BROWSE_TICKS; return;
+    }
+    if (blist == 2u) {                               /* a preset */
+        if (!gp5_preset_used((unsigned)cursor)) { show_empty_until = ticks + 100u; browse_until = ticks + BROWSE_TICKS; return; }
+        gp5_preset_load((unsigned)cursor);
+        browsing = 0;
+        return;
     }
     if (blist) {                                     /* row 0: NONE; row r: IR r */
         if (cursor > 0 && !nam_ir_ok(cursor - 1)) { show_empty_until = ticks + 100u; browse_until = ticks + BROWSE_TICKS; return; }
@@ -246,7 +301,21 @@ void fw_para_click(void)
     choose(cursor);
     browsing = 0;
 }
-void fw_para_hold(void) { browsing = 0; adjusting = 0; editing ^= 1u; edit_row = 0; edit_until = ticks + EDIT_TICKS; }
+static void save_preset(unsigned n)                  /* the sound into preset n; one saved on the pedal is named after its capture */
+{
+    save_failed = !gp5_preset_save(n);
+    if (!save_failed && !gp5_preset_name(n)[0]) {
+        char nm[13]; const char *c = nam_name(); unsigned i;
+        for (i = 0; i < 12 && c[i]; i++) nm[i] = c[i];
+        nm[i] = 0; gp5_preset_rename(n, nm);
+    }
+    saved_until = ticks + 150u;
+}
+void fw_para_hold(void)
+{
+    if (browsing && blist == 2u) { save_preset((unsigned)cursor); browsing = 0; return; }   /* in the presets: save */
+    browsing = 0; adjusting = 0; editing ^= 1u; edit_row = 0; edit_until = ticks + EDIT_TICKS;
+}
 void fw_para_turn(int detents)
 {
     if (editing) {
@@ -260,7 +329,7 @@ void fw_para_turn(int detents)
         } else edit_row = (unsigned)(((int)edit_row + detents) % (int)TN + (int)TN) % TN;
         return;
     }
-    if (!browsing) { page = (unsigned)(((int)page + detents) % 2 + 2) % 2; return; }   /* NAM <-> CAB */
+    if (!browsing) { page = (unsigned)(((int)page + detents) % 3 + 3) % 3; return; }   /* NAM -> CAB -> PRESET */
     cursor = ((cursor + detents) % list_len() + list_len()) % list_len();
     browse_until = ticks + BROWSE_TICKS;
 }
@@ -268,16 +337,23 @@ void fw_tick(void)                                   /* every 10 ms: the clock f
 {
     int got;
     ticks++;
-    if (foot_down && !foot_tuner && ticks - foot_t0 >= TUNER_HOLD_TICKS) foot_tuner = (uint8_t)gp5_tuner_show();
+    if (foot_down && !foot_held && ticks - foot_t0 >= BYPASS_HOLD_TICKS) { foot_held = 1; bypass(); }
+    if (gp5_tuner_shown()) gp5_tuner_sound(gp5_param(GP5_P_BYPASS) == 0);   /* (changed from the computer meanwhile) */
     if (browsing && (int)(ticks - browse_until) >= 0) browsing = 0;
     if (gp5_param(GP5_P_CAB) != nam_cab_is_on()) gp5_param_set(GP5_P_CAB, nam_cab_is_on());   /* (the IR may switch itself off) */
     if (editing && (int)(ticks - edit_until) >= 0) { editing = 0; adjusting = 0; }
     got = nam_poll();
     if (got >= 0) { save_slot(got); browsing = 0; loading_until = ticks + LOADING_MIN; }   /* an upload landed */
-    if (nam_current_crc() != tone_key && !nam_busy()) tone_apply();       /* another capture: its settings */
-    if (!nam_busy() && ir_want() != nam_ir_current()) nam_ir_select(ir_want());   /* its IR (or one just uploaded) */
-    if (gp5_param(GP5_P_IR) != nam_ir_current() + 1) gp5_param_set(GP5_P_IR, nam_ir_current() + 1);
-    if (!nam_busy() && gp5_param(GP5_P_SLOT) != nam_current() + 1) gp5_param_set(GP5_P_SLOT, nam_current() + 1);
+    if (pend.on) {                                   /* a preset's (or the computer's) settings: once its capture plays */
+        if (!nam_busy() && (pend.slot == -2 || pend.slot == nam_current())) pend_apply();
+        else if (ticks - pend.since > 1000u) { pend.on = pend.has = pend.ir_has = 0; pend.slot = -2; }   /* (10 s: given up) */
+    }
+    if (!pend.on) {
+        if (nam_current_crc() != tone_key && !nam_busy()) tone_apply();       /* another capture: its settings */
+        if (!nam_busy() && ir_want() != nam_ir_current()) nam_ir_select(ir_want());   /* its IR (or one just uploaded) */
+        if (gp5_param(GP5_P_IR) != nam_ir_current() + 1) gp5_param_set(GP5_P_IR, nam_ir_current() + 1);
+        if (!nam_busy() && gp5_param(GP5_P_SLOT) != nam_current() + 1) gp5_param_set(GP5_P_SLOT, nam_current() + 1);
+    }
     if (save_due && (int)(ticks - save_due) >= 0) { save_due = 0; gp5_store_save(STORE_TONE, trec, sizeof trec); }
 }
 
@@ -298,7 +374,7 @@ static int text(int x, int baseline, const gp5_font_t *f, const char *s, rgb_t c
 }
 static void num2(char *p, int v) { p[0] = (char)('0' + v / 10 % 10); p[1] = (char)('0' + v % 10); }
 
-static void draw_head(unsigned mode)                 /* mode: 0 play, 1 bypass, 2 loading, 3 browse, 4 tone */
+static void draw_head(unsigned mode)                 /* mode: 0 play, 1 bypass, 2 loading, 3 browse, 4 tone, 5 saved */
 {
     char r[10] = "00 / 00", l[12] = "LOADING 00";
     const gp5_font_t *f = &gp5_font_sans_12;
@@ -307,21 +383,29 @@ static void draw_head(unsigned mode)                 /* mode: 0 play, 1 bypass, 
         const char *h = adjusting ? "turn to set" : "push to adjust";
         text(MARGIN, 12, f, "TONE", YELLOW);
         text(W - MARGIN - gp5_text_width(f, h), 12, f, h, DIM);
+    } else if (mode == 5) {                          /* a preset saved (or not) */
+        char m[12] = "SAVED P0";
+        m[7] = (char)('1' + (cursor < 0 ? 0 : cursor));
+        text(MARGIN, 12, f, save_failed ? "NOT SAVED" : m, YELLOW);
     } else if (mode == 3) {
-        const char *h = blist ? "push to choose" : "push to load";
-        text(MARGIN, 12, f, blist ? "CABS" : "BANK", YELLOW);
+        const char *h = blist == 2u ? "hold to save" : blist ? "push to choose" : "push to load";
+        text(MARGIN, 12, f, blist == 2u ? "PRESETS" : blist ? "CABS" : "BANK", YELLOW);
         text(W - MARGIN - gp5_text_width(f, h), 12, f, h, DIM);
     } else {
-        int s = page ? nam_ir_current() : nam_current(), x;
-        const char *lab = mode == 1 ? "BYPASS" : page ? "CAB" : "NAM";
+        int s = page == 2u ? gp5_preset_current() : page ? nam_ir_current() : nam_current(), x;
+        const char *lab = mode == 1 ? "BYPASS" : page == 2u ? "PRESET" : page ? "CAB" : "NAM";
         if (mode == 2) { num2(l + 8, nam_current() + 1); text(MARGIN, 12, f, nam_current() < 0 ? "LOADING" : l, YELLOW); }
         else {
             x = text(MARGIN, 12, f, lab, mode == 1 ? DIM : YELLOW);
-            if (mode == 0) {                         /* the page: two dots, this one lit (turn PARA for the other) */
-                box(x + 6, 6, 4, 4, page ? TRACK : YELLOW); box(x + 12, 6, 4, 4, page ? YELLOW : TRACK);
-            }
+            if (mode == 0)                           /* the page: three dots, this one lit (turn PARA for the others) */
+                for (unsigned k = 0; k < 3u; k++) box(x + 6 + 6 * (int)k, 6, 4, 4, k == page ? YELLOW : TRACK);
         }
-        if (s < 0) { const char *e = page ? "none" : "built-in"; text(W - MARGIN - gp5_text_width(f, e), 12, f, e, DIM); }
+        if (page == 2u) {                            /* P3, P3* (changed since), or none */
+            char pn[4] = "P0*";
+            const char *e = (int)(ticks - no_presets_until) < 0 ? "none saved" : s < 0 ? "none" : pn;
+            pn[1] = (char)('1' + (s < 0 ? 0 : s)); if (!gp5_preset_dirty()) pn[2] = 0;
+            text(W - MARGIN - gp5_text_width(f, e), 12, f, e, DIM);
+        } else if (s < 0) { const char *e = page ? "none" : "built-in"; text(W - MARGIN - gp5_text_width(f, e), 12, f, e, DIM); }
         else { num2(r, s + 1); num2(r + 5, page ? (int)NAM_IRS : NAM_SLOTS); text(W - MARGIN - gp5_text_width(f, r), 12, f, r, DIM); }
     }
     gp5_blit(0, 0, W, HEAD_H, band);
@@ -403,6 +487,13 @@ static void row_ir(int r, const char **name, int *ok, int *playing)   /* row 0: 
     *name = r == 0 ? "none" : *ok ? nam_ir_name(r - 1) : "empty";
     *playing = r == nam_ir_current() + 1;
 }
+static void row_preset(int n, const char **name, int *ok, int *playing)
+{
+    static char pn[4] = "P0";
+    *ok = gp5_preset_used((unsigned)n); pn[1] = (char)('1' + n);
+    *name = !*ok ? "empty" : gp5_preset_name((unsigned)n)[0] ? gp5_preset_name((unsigned)n) : pn;
+    *playing = n == gp5_preset_current();
+}
 static int bank_row(void)                            /* the next row of the frame; 1 while more are left */
 {
     unsigned k = bf.next;
@@ -411,10 +502,10 @@ static int bank_row(void)                            /* the next row of the fram
         int len = list_len(), s = (bf.cursor + (int)k - 1 + len) % len, hl = k == 1u, ok, playing;
         char n[4] = "00 ";
         const char *name;
-        if (blist) row_ir(s, &name, &ok, &playing); else row_cap(s, &name, &ok, &playing);
+        if (blist == 2u) row_preset(s, &name, &ok, &playing); else if (blist) row_ir(s, &name, &ok, &playing); else row_cap(s, &name, &ok, &playing);
         if (!ok && hl && (int)(ticks - show_empty_until) < 0) name = "nothing to load";
         bh = ROW_H; fill(hl ? YELLOW : BG);
-        if (blist && s == 0) { n[0] = '-'; n[1] = '-'; } else num2(n, blist ? s : s + 1);
+        if (blist == 1u && s == 0) { n[0] = '-'; n[1] = '-'; } else num2(n, blist == 1u ? s : s + 1);
         text(MARGIN, 16, &gp5_font_sans_16, n, hl ? ONYEL : DIM);
         text(MARGIN + 26, 16, &gp5_font_sans_16, name, hl ? ONYEL : (ok ? INK : GHOST));
         box(W - MARGIN - 12, 0, MARGIN + 12, ROW_H, hl ? YELLOW : BG);           /* long names end before the dot */
@@ -465,8 +556,11 @@ int fw_draw(int force)
     static int sh_off = -1;
     static unsigned name_t0;                         /* a new name starts its scrolling from the start */
     static uint32_t sh_tone = 0xFFFFFFFFu;
-    unsigned mode = editing ? 4u : browsing ? 3u : (nam_busy() || (int)(ticks - loading_until) < 0) ? 2u : nam_bypass ? 1u : 0u;
-    unsigned cur = (unsigned)(nam_current() + 1) | (unsigned)(nam_ir_current() + 1) << 8 | page << 16 | blist << 17 | (unsigned)nam_cab_is_on() << 18,
+    unsigned mode = (int)(ticks - saved_until) < 0 ? 5u : editing ? 4u : browsing ? 3u
+                  : (nam_busy() || (int)(ticks - loading_until) < 0) ? 2u : nam_bypass ? 1u : 0u;
+    unsigned cur = (unsigned)(nam_current() + 1) | (unsigned)(nam_ir_current() + 1) << 8 | page << 16 | blist << 18
+                 | (unsigned)nam_cab_is_on() << 20 | (unsigned)(gp5_preset_current() + 1) << 21 | (unsigned)gp5_preset_dirty() << 25
+                 | (unsigned)((int)(ticks - no_presets_until) < 0) << 26,
              emp = (int)(ticks - show_empty_until) < 0;
     if (force || mode != sh_mode || cur != sh_cur) {
         if (cur != sh_cur || mode == 2) name_t0 = ticks;
@@ -496,9 +590,11 @@ int fw_draw(int force)
         return 0;
     }
     if (part++ & 1u) {                               /* name and footer take turns */
-        const char *n = page ? (nam_ir_current() >= 0 ? nam_ir_name(nam_ir_current()) : "no IR") : nam_name();
+        int pc = gp5_preset_current();
+        const char *n = page == 2u ? (pc < 0 ? "no preset" : gp5_preset_name((unsigned)pc)[0] ? gp5_preset_name((unsigned)pc) : nam_name())
+                      : page ? (nam_ir_current() >= 0 ? nam_ir_name(nam_ir_current()) : "no IR") : nam_name();
         int off = scroll_off(n, ticks - name_t0);
-        rgb_t c = mode == 1 || (page && (nam_ir_current() < 0 || !nam_cab_is_on())) ? GHOST : INK;   /* not heard: grey */
+        rgb_t c = mode == 1 || (page == 1u && (nam_ir_current() < 0 || !nam_cab_is_on())) || (page == 2u && pc < 0) ? GHOST : INK;   /* not heard: grey */
         if (nf.next < NAME_STRIPS) return name_strip();   /* the frame on its way first (more to do: say so) */
         if (off != sh_off) { name_frame(n, off, c); sh_off = off; return name_strip(); }
     } else if (ticks - sh_foot >= 3u) {              /* ~30 times a second */

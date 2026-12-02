@@ -45,17 +45,27 @@ Updating from an earlier NAM Loader keeps your captures, IRs and settings.
 
 ## Controls
 
-The screen has two pages: **NAM** shows the capture playing, **CAB** shows its IR. Two dots in the header show
-which page you're on.
+The screen has three pages: **NAM** shows the capture playing, **CAB** shows its IR and **PRESET** the preset loaded.
+Three dots in the header show which page you're on.
 
 | Control | Does |
 |---|---|
-| **Turn PARA** | Switch between the NAM and CAB pages. In a list: move through it |
-| **Push PARA** | On NAM: the 30 capture slots. On CAB: the IRs, with NONE. In a list: load the highlighted one |
-| **Hold PARA** | The TONE page of the capture playing: input level, gate, bass, mid, treble and output level |
-| **Foot switch** | Tap: bypass |
-| **Hold the foot switch** (0.8 s) | The tuner; press the foot switch or PARA to close it |
+| **Turn PARA** | Switch between the NAM, CAB and PRESET pages. In a list: move through it |
+| **Push PARA** | On NAM: the 30 capture slots. On CAB: the IRs, with NONE. On PRESET: the 8 presets. In a list: load the highlighted one |
+| **Hold PARA** | The TONE page of the capture playing: input level, gate, bass, mid, treble and output level. In the presets: save the sound into the highlighted one |
+| **Foot switch** | Tap: the next preset |
+| **Hold the foot switch** (0.5 s) | Bypass, with the tuner on the screen; press the foot switch or PARA to end it |
 | **Volume knob** | Output level |
+
+### Presets
+
+A preset is a capture with its IR (or none) and its own gate, EQ and levels, so one capture can be in several
+presets with different IRs or settings. There are 8. Save one on the pedal (PRESET page, push PARA, turn to a slot,
+hold PARA) or in Launchpad's Tones page, where you can also rename them. A tap of the foot switch loads the next saved
+preset; `P3*` in the header means the sound has changed since P3 was loaded.
+
+While bypassed, the pedal shows its tuner and plays your guitar dry. In Launchpad (Tones, Presets) you can mute it
+instead, to tune quietly.
 
 While you browse a list, the capture playing keeps playing; after 5 seconds without turning, the list closes. The
 pedal remembers which capture was playing when you power it off.
@@ -81,7 +91,7 @@ demo capture.
 
 | Version | Changes |
 |---|---|
-| 1.5.0 | On OpenGP5 1.1: a tuner (hold the foot switch); bypass now switches when you let go |
+| 1.5.0 | On OpenGP5 1.1: 8 presets (capture, IR and tone), a tap of the foot switch steps through them; hold it to bypass, with the tuner shown and the guitar dry or muted |
 | 1.4.0 | On OpenGP5 1.0: USB audio (record and play through the pedal); an input and an output level for each capture; IRs as loud as captures without one (Launchpad 0.4.0) |
 | 1.3.1 | Launchpad can switch the capture playing (*Play on the pedal*) |
 | 1.3.0 | 30 captures and 12 IRs, chosen independently; the NAM and CAB pages |
