@@ -5,7 +5,7 @@
  *                 the highlighted one (the capture playing keeps playing while you browse); after 5 s still: back
  *   hold PARA     the TONE page of the capture playing (0.6 s; again to leave, or 10 s untouched):
  *                 turn to pick GATE / BASS / MID / TREBLE, push to adjust it (turn), push again to pick
- *   foot switch   bypass
+ *   foot switch   tap: bypass (on release); hold 0.8 s: the tuner (OpenGP5 1.1); a press of either control closes it
  *   volume knob   output level
  * Each tone keeps its own gate, EQ (../tone.h) and IR, saved with the capture's checksum: a new capture in a slot
  * starts with the gate off, the EQ flat and the IR of the same number if there is one (as before 1.3, when tone NN
@@ -160,7 +160,16 @@ void fw_init(void)
     nam_start((int)v);
     cursor = nam_current() < 0 ? 0 : nam_current();
 }
-void fw_foot_down(void) { nam_bypass ^= 1u; gp5_led(nam_bypass ? GP5_LED_BYPASS : GP5_LED_RGB(32, 10, 0)); }
+/* The foot switch: a tap acts when it is let go, so that holding it can open the tuner instead */
+#define TUNER_HOLD_TICKS 80u                         /* 0.8 s */
+static uint32_t foot_t0;
+static uint8_t foot_down, foot_tuner;
+void fw_foot_down(void) { foot_down = 1; foot_tuner = 0; foot_t0 = ticks; }
+void fw_foot_up(void)
+{
+    if (foot_down && !foot_tuner) { nam_bypass ^= 1u; gp5_led(nam_bypass ? GP5_LED_BYPASS : GP5_LED_RGB(32, 10, 0)); }
+    foot_down = 0;
+}
 void fw_storage_changed(void) { tone_load(); }       /* tone settings from a backup; tone files: nam_poll picks them up */
 /* a parameter changed from the computer (gp5_params.h; ids as Launchpad has used them since 1.1) */
 void fw_param_changed(unsigned id)
@@ -259,6 +268,7 @@ void fw_tick(void)                                   /* every 10 ms: the clock f
 {
     int got;
     ticks++;
+    if (foot_down && !foot_tuner && ticks - foot_t0 >= TUNER_HOLD_TICKS) foot_tuner = (uint8_t)gp5_tuner_show();
     if (browsing && (int)(ticks - browse_until) >= 0) browsing = 0;
     if (gp5_param(GP5_P_CAB) != nam_cab_is_on()) gp5_param_set(GP5_P_CAB, nam_cab_is_on());   /* (the IR may switch itself off) */
     if (editing && (int)(ticks - edit_until) >= 0) { editing = 0; adjusting = 0; }

@@ -3,8 +3,8 @@
 <p align="center"><b>Neural Amp Modeler captures on the Valeton GP-5, each with its own cab IR, noise gate and EQ.</b></p>
 
 <p align="center">
-  <a href="https://github.com/OpenGP5/NAM-Loader/releases/latest"><img alt="Version 1.4.0" src="https://img.shields.io/badge/version-1.4.0-3cc0c1?style=flat-square"></a>
-  <a href="https://github.com/OpenGP5/OpenGP5"><img alt="Built on OpenGP5 1.0.0" src="https://img.shields.io/badge/built%20on-OpenGP5%201.0.0-5b6b7b?style=flat-square"></a>
+  <a href="https://github.com/OpenGP5/NAM-Loader/releases/latest"><img alt="Version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-3cc0c1?style=flat-square"></a>
+  <a href="https://github.com/OpenGP5/OpenGP5"><img alt="Built on OpenGP5 1.1.0" src="https://img.shields.io/badge/built%20on-OpenGP5%201.1.0-5b6b7b?style=flat-square"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3ee8b5?style=flat-square"></a>
 </p>
 
@@ -53,7 +53,8 @@ which page you're on.
 | **Turn PARA** | Switch between the NAM and CAB pages. In a list: move through it |
 | **Push PARA** | On NAM: the 30 capture slots. On CAB: the IRs, with NONE. In a list: load the highlighted one |
 | **Hold PARA** | The TONE page of the capture playing: input level, gate, bass, mid, treble and output level |
-| **Foot switch** | Bypass |
+| **Foot switch** | Tap: bypass |
+| **Hold the foot switch** (0.8 s) | The tuner; press the foot switch or PARA to close it |
 | **Volume knob** | Output level |
 
 While you browse a list, the capture playing keeps playing; after 5 seconds without turning, the list closes. The
@@ -80,6 +81,7 @@ demo capture.
 
 | Version | Changes |
 |---|---|
+| 1.5.0 | On OpenGP5 1.1: a tuner (hold the foot switch); bypass now switches when you let go |
 | 1.4.0 | On OpenGP5 1.0: USB audio (record and play through the pedal); an input and an output level for each capture; IRs as loud as captures without one (Launchpad 0.4.0) |
 | 1.3.1 | Launchpad can switch the capture playing (*Play on the pedal*) |
 | 1.3.0 | 30 captures and 12 IRs, chosen independently; the NAM and CAB pages |
@@ -131,7 +133,7 @@ The model is split across both of the pedal's processors: the DSP runs the first
 | `default_capture.inc` | The built-in capture (see `CAPTURE-LICENSE.txt`) |
 | `tools/a2r_export.py` | Converts a `.nam` file into a capture file, with Calibrate and Normalize (`--no-calibration`, `--no-level`); needs numpy and soundfile |
 | `tools/make_cab.py` | Converts a `.wav` IR into a cab file (the older float format, which the pedal still plays); needs numpy, soundfile and scipy |
-| `opengp5/` | The platform, a git submodule pinned to a tested release (1.0.0) |
+| `opengp5/` | The platform, a git submodule pinned to a tested release (1.1.0) |
 
 ## Licence
 
