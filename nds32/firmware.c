@@ -6,8 +6,9 @@
  *                 still: back. In the presets: hold PARA to save the sound into the highlighted one
  *   hold PARA     the TONE page of the capture playing (0.6 s; again to leave, or 10 s untouched):
  *                 turn to pick GATE / BASS / MID / TREBLE, push to adjust it (turn), push again to pick
- *   foot switch   tap (on release): the next saved preset; hold 0.5 s: bypass, with the tuner shown (OpenGP5 1.1), the
- *                 guitar dry or muted (the BYPASS parameter); a press of either control ends it
+ *   foot switch   FOOT Instant (this fork's default): the next saved preset as it goes down; nothing on a hold.
+ *                 FOOT Hold for tuner: tap (on release): the next saved preset; hold 0.5 s: bypass, with the tuner shown
+ *                 (OpenGP5 1.1), the guitar dry or muted (the BYPASS parameter); a press of either control ends it
  * Presets (1.5) are the platform's (firmware.json "presets": 8): the capture, its IR and its tone (GATE..INPUT, IR and
  * SLOT in ../params.h). Loading one switches the capture first; its tone and IR follow once the capture plays.
  *   volume knob   output level
@@ -225,7 +226,11 @@ static void next_preset(void)
     }
     page = 2; browsing = editing = adjusting = 0; no_presets_until = ticks + 150u;
 }
-void fw_foot_down(void) { foot_down = 1; foot_held = 0; foot_t0 = ticks; }
+void fw_foot_down(void)
+{
+    foot_down = 1; foot_held = 0; foot_t0 = ticks;
+    if (gp5_param(GP5_P_FOOT) == 0) { foot_held = 1; next_preset(); }   /* Instant: at once; the release and a hold do nothing */
+}
 void fw_foot_up(void)
 {
     if (foot_down && !foot_held) next_preset();

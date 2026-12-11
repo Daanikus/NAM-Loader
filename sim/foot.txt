@@ -1,0 +1,16 @@
+0.3  preset save 1
+0.4  preset save 2
+0.5  preset load 1
+2.0  shot f0-p1
+2.5  foot down
+2.55 shot f1-after-down
+3.6  shot f2-held-1s
+3.7  foot up
+4.0  shot f3-released
+4.5  foot
+5.0  shot f4-tap-back-to-p1
+5.2  set Foot_switch 1
+5.5  foot down
+5.55 shot f5-hold-mode-down
+6.3  shot f6-hold-mode-tuner
+6.4  foot up
