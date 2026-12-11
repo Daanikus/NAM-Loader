@@ -1,0 +1,30 @@
+# Keep this fork in step with OpenGP5/NAM-Loader: weekly (or by hand), if upstream's main has commits this fork's main
+# lacks, open (or update) a pull request from the branch sync/upstream. Needs the repository setting
+# Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: sync-upstream
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Upstream's main, as a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git remote add upstream https://github.com/OpenGP5/NAM-Loader.git
+          git fetch upstream main
+          if git merge-base --is-ancestor upstream/main origin/main; then echo "up to date"; exit 0; fi
+          git push -f origin upstream/main:refs/heads/sync/upstream
+          if [ -z "$(gh pr list --head sync/upstream --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head sync/upstream --base main --title "Sync with OpenGP5/NAM-Loader" \
+              --body "Upstream's main has commits this fork lacks. Merge to take them. Pull requests opened by Actions do not start other workflows: run the build workflow on sync/upstream by hand (Actions, build, Run workflow) to check opengp5-patches/ still applies."
+          fi

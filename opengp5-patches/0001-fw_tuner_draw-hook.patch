@@ -1,0 +1,43 @@
+diff --git a/platform/nds32/gp5_firmware.h b/platform/nds32/gp5_firmware.h
+index 09a04e6..865a08c 100644
+--- a/platform/nds32/gp5_firmware.h
++++ b/platform/nds32/gp5_firmware.h
+@@ -155,6 +155,10 @@ int gp5_tuner_shown(void);
+ /* What is heard while the tuner is shown: 0 nothing (the default), 1 the guitar, dry, as in a bypass (1.1). It may change
+  * while the tuner is shown; the sound crossfades between the firmware's and the dry guitar. */
+ void gp5_tuner_sound(int dry);
++/* Optional: the firmware draws the tuner's screen itself (as fw_draw: called each main-loop pass while it is shown;
++ * force = draw it all; return 1 while there is more to send). note: 0 = C .. 11 = B, -1 = no clear pitch; cents: -50..+50;
++ * dry: gp5_tuner_sound's setting. Return -1 to leave the platform's screen. Without it the platform draws its own. */
++int fw_tuner_draw(int force, int note, int cents, int dry);
+ #ifdef GP5_USB_AUDIO
+ /* The pedal's own sound at its outputs while the computer plays into the pedal: on (1, the default) or off (0), so a DAW
+  * that monitors the pedal isn't heard twice. Recording is unchanged; with nothing playing, the pedal is always heard.
+diff --git a/platform/nds32/gp5_tuner.c b/platform/nds32/gp5_tuner.c
+index 63de481..5a74454 100644
+--- a/platform/nds32/gp5_tuner.c
++++ b/platform/nds32/gp5_tuner.c
+@@ -196,6 +196,12 @@ static void text(unsigned sx, unsigned sy, unsigned w, int x, const gp5_font_t *
+     }
+ }
+ 
++/* The firmware's own tuner screen, if it has one: -1 = none (this default), the platform's is drawn */
++__attribute__((weak)) int fw_tuner_draw(int force, int note, int cents, int dry)
++{
++    (void)force; (void)note; (void)cents; (void)dry; return -1;
++}
++
+ static int shown_note = -2, shown_cents = 999;
+ 
+ int gp5_tuner_draw(int force)
+@@ -204,6 +210,10 @@ int gp5_tuner_draw(int force)
+     char s[5];
+     uint32_t colour;
+     if (t_hz > 0) { float fc; gp5_tuner_note(t_hz, &note, &fc); c = (int)(fc < 0 ? fc - 0.5f : fc + 0.5f); }
++    {   /* a firmware that draws its own tuner screen (fw_tuner_draw) */
++        int r = fw_tuner_draw(force, note, c, t_dry);
++        if (r >= 0) return r;
++    }
+     if (force) {
+         uint16_t row[GP5_SCREEN_W], bg = gp5_color(BLACK);
+         unsigned i;

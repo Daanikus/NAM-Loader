@@ -1,0 +1,3 @@
+0.2 foot down
+1.0 foot up
+3.0 shot tuner-a

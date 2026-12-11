@@ -1,0 +1,30 @@
+0.6  shot 00-splash
+1.5  shot 01-nam
+1.7  para turn 1
+2.2  shot 02-cab
+2.4  para turn 1
+2.9  shot 03-preset-none
+3.0  para click
+3.3  shot 04-presets-list
+3.4  para hold
+4.6  shot 05-saved
+4.8  para turn -2
+5.0  para click
+5.3  shot 06-bank
+5.4  para turn 2
+5.7  shot 07-bank-moved
+11.0 shot 08-nam-preset
+11.2 para hold
+12.2 shot 09-tone
+12.3 para turn 2
+12.6 shot 10-tone-row
+12.7 para click
+12.8 para turn 3
+13.1 shot 11-tone-edit
+13.2 para click
+13.3 para hold
+14.0 para turn 2
+14.5 shot 12-preset-changed
+15.0 foot down
+15.8 shot 13-tuner
+16.0 foot up

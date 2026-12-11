@@ -1,0 +1,46 @@
+# Build the flashable image with OpenGP5's pinned compilers, and the screens in the simulator.
+# Artifacts: GP-5_nam-loader.bin (flash with Launchpad: Your own file) and the screens as PNGs.
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The control-processor compiler's 32-bit C library; Pillow (screens)
+        run: sudo apt-get update && sudo apt-get install -y libc6-i386 && pip install pillow
+      - uses: actions/cache@v4
+        with:
+          path: opengp5/fw-build
+          key: toolchain-${{ runner.os }}-${{ hashFiles('opengp5/release/setup-toolchain.sh') }}
+      - name: Compilers (pinned, checksum-checked)
+        run: cd opengp5 && release/setup-toolchain.sh
+      - name: Build
+        run: ./build.sh
+      - name: Screens in the simulator
+        run: |
+          python3 opengp5/tools/simulate.py . --script sim/screens-rtr.txt --seconds 16.5 --shots build/screens
+          python3 -c "
+          import wave, struct, math
+          w = wave.open('build/a110.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
+          f = 110 * 2 ** (-4 / 1200)
+          w.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * f * i / 48000))) for i in range(48000 * 4)))"
+          python3 opengp5/tools/simulate.py . --script sim/tuner.txt --in build/a110.wav --shots build/screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GP-5_nam-loader
+          path: build/GP-5_nam-loader.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: build/screens/*.png
