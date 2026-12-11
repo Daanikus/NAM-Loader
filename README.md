@@ -38,7 +38,9 @@ restyled in the Rebirth to Ruin design system (near-black, a pink to violet grad
 Neue and Rajdhani, both SIL OFL 1.1, in `nds32/fonts/`). It adds a power-on screen, the IR and preset under the capture's
 name, the capture under the IR's, the preset's number boxed on the PRESET page, a bar for the value being adjusted on
 the TONE page, and its own tuner screen (through `fw_tuner_draw`, a small OpenGP5 patch in `opengp5-patches/`).
-Controls and sound are unchanged.
+Sound is unchanged. One control differs: the **Foot switch** setting (Launchpad, or `gp5_link.py set Foot_switch 1`)
+is **Instant** by default, so a press loads the next saved preset as the switch goes down and a hold does nothing (no
+tuner, no bypass). **Hold for tuner** brings back upstream's tap on release and hold for the tuner and bypass.
 
 - **Build:** `./build.sh` applies the patch, then builds as below. Or take `GP-5_nam-loader.bin` from the latest run of
   the **build** workflow (Actions), and flash it with Launchpad (**Your own file**).

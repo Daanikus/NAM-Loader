@@ -6,7 +6,8 @@
  * output level (after the EQ, on the control processor) and input level (before the model, on the DSP), kept per tone
  * like the EQ; in 0.5 dB steps. Presets (1.5): GATE..INPUT, IR and SLOT make a preset (the platform's, 8 of them);
  * loading one switches the capture, then gives it the preset's tone and IR. BYPASS (1.5): what is heard while bypassed
- * (the tuner is shown): the guitar, dry, or nothing. */
+ * (the tuner is shown): the guitar, dry, or nothing. FOOT (this fork): Instant, the next preset as the foot switch goes down
+ * (holding it does nothing: no tuner, no bypass), or Hold for tuner, upstream's tap-on-release and hold. */
 #define GP5_PARAMS(P, C)                                                                                         \
     C(CAB,    "Cab IR",    "Cab",  2, "Off|On", 1,          GP5_P_HIDDEN)                    /* the IR on / off */ \
     P(TAPS,   "IR length", "Cab",  0, 1024, 0, GP5_U_CUSTOM, GP5_P_HIDDEN)                    /* 0 = the whole file */ \
@@ -18,4 +19,5 @@
     P(SLOT,   "Capture",   "Bank", 0, 30, 0, GP5_U_CUSTOM,   GP5_P_PRESET)                   /* 0 built-in, 1..30: tone-NN (1.3.1) */ \
     P(OUTPUT, "Output",    "Tone", 0, 48, 24, GP5_U_CUSTOM,  GP5_P_PRESET)                   /* -12..+12 dB, 0.5 dB steps (1.4) */ \
     P(INPUT,  "Input",     "Tone", 0, 36, 24, GP5_U_CUSTOM,  GP5_P_DSP | GP5_P_PRESET)        /* -12..+6 dB, 0.5 dB steps, on the DSP (1.4) */ \
-    C(BYPASS, "Bypass sound", "Foot", 2, "Guitar|Muted", 0, GP5_P_SAVE)                       /* while bypassed (1.5) */
+    C(BYPASS, "Bypass sound", "Foot", 2, "Guitar|Muted", 0, GP5_P_SAVE)                       /* while bypassed (1.5) */ \
+    C(FOOT,   "Foot switch",  "Foot", 2, "Instant|Hold for tuner", 0, GP5_P_SAVE)              /* this fork: a press loads the next preset at once (no tuner, no bypass), or on release with a hold for the tuner */
