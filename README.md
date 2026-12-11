@@ -31,6 +31,21 @@ point to run it in real time. The result is about 65 dB from NAM's own floating-
 > [Before you flash](https://opengp5.github.io/docs/get-started/safety/) first. Installing NAM Loader over another
 > firmware wipes that firmware's presets and files: back them up first.
 
+## This fork
+
+Daanikus's fork of [OpenGP5/NAM-Loader](https://github.com/OpenGP5/NAM-Loader): the same firmware with the screen
+restyled in the Rebirth to Ruin design system (near-black, a pink to violet gradient, cut corners, a faint grid; Bebas
+Neue and Rajdhani, both SIL OFL 1.1, in `nds32/fonts/`). It adds a power-on screen, the IR and preset under the capture's
+name, the capture under the IR's, the preset's number boxed on the PRESET page, a bar for the value being adjusted on
+the TONE page, and its own tuner screen (through `fw_tuner_draw`, a small OpenGP5 patch in `opengp5-patches/`).
+Controls and sound are unchanged.
+
+- **Build:** `./build.sh` applies the patch, then builds as below. Or take `GP-5_nam-loader.bin` from the latest run of
+  the **build** workflow (Actions), and flash it with Launchpad (**Your own file**).
+- **See the screens without a pedal:** `opengp5-patches/apply.sh`, then
+  `python3 opengp5/tools/simulate.py . --script sim/screens-rtr.txt --seconds 16.5 --shots build/screens`.
+- **Upstream:** the **sync-upstream** workflow opens a pull request when OpenGP5/NAM-Loader's main moves on.
+
 ## Install
 
 - **With [OpenGP5 Launchpad](https://github.com/OpenGP5/Launchpad):** it comes with NAM Loader. Open **Flash**,

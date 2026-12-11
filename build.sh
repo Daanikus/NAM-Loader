@@ -4,4 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f opengp5/platform/build_firmware.sh ] || { echo "OpenGP5 missing: run  git submodule update --init"; exit 1; }
+opengp5-patches/apply.sh                     # this fork's OpenGP5 patches (opengp5-patches/README.md)
 opengp5/platform/build_firmware.sh . build/GP-5_nam-loader.bin
